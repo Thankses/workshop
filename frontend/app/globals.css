@@ -1,0 +1,57 @@
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
+@import "./prototype.css" layer(components);
+
+@theme {
+  --color-ink: #111114;
+  --color-mute: #76767e;
+  --color-paper: #fdfcfa;
+  --color-soft: #f4f2ef;
+  --color-line: #e9e6e1;
+  --color-brand: #d9141a;
+  --color-blue: #0066d6;
+  --color-green: #0b6b4e;
+  --color-mint: #e9f7f2;
+}
+
+@layer base {
+  html,
+  body {
+    margin: 0;
+    min-height: 100%;
+  }
+
+  body {
+    background: var(--color-paper);
+    color: var(--color-ink);
+    font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+  }
+
+  button,
+  input {
+    font: inherit;
+    color: inherit;
+  }
+
+  a {
+    color: inherit;
+  }
+}
+
+#app {
+  width: 100vw;
+  height: 100dvh;
+}
+
+/* Tailwind's .block utility is display:block and sits above the prototype sheet.
+   These rows are a two-column grid: the title on the left, the list on the right. */
+#app .block {
+  display: grid;
+}
+
+.socials svg,
+.signbtn svg {
+  width: 18px;
+  height: 18px;
+}
