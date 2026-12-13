@@ -125,12 +125,24 @@ async function cookieHeader(): Promise<string> {
   return jar.toString();
 }
 
+function isJson(response: Response): boolean {
+  return (response.headers.get("content-type") ?? "").includes("application/json");
+}
+
+async function readJson<T>(response: Response, missing: string): Promise<T> {
+  if (!isJson(response)) {
+    throw new Error(missing);
+  }
+  return (await response.json()) as T;
+}
+
 export async function fetchWorkshop(slug: string): Promise<WorkshopPage | null> {
   let response: Response;
   try {
     response = await fetch(`${upstream()}/api/v1/workshops/${encodeURIComponent(slug)}`, {
       headers: { cookie: await cookieHeader() },
       cache: "no-store",
+      redirect: "manual",
     });
   } catch {
     throw new Error("Workshop could not be loaded");
@@ -141,20 +153,26 @@ export async function fetchWorkshop(slug: string): Promise<WorkshopPage | null> 
   if (!response.ok) {
     throw new Error("Workshop could not be loaded");
   }
-  return (await response.json()) as WorkshopPage;
+  return readJson<WorkshopPage>(response, "Workshop could not be loaded");
 }
 
 export async function fetchHost(slug: string): Promise<WorkshopPage | null> {
-  const response = await fetch(`${upstream()}/api/v1/hosts/${encodeURIComponent(slug)}`, {
-    cache: "no-store",
-  });
+  let response: Response;
+  try {
+    response = await fetch(`${upstream()}/api/v1/hosts/${encodeURIComponent(slug)}`, {
+      cache: "no-store",
+      redirect: "manual",
+    });
+  } catch {
+    throw new Error("Host could not be loaded");
+  }
   if (response.status === 404) {
     return null;
   }
   if (!response.ok) {
     throw new Error("Host could not be loaded");
   }
-  return (await response.json()) as WorkshopPage;
+  return readJson<WorkshopPage>(response, "Host could not be loaded");
 }
 
 export type WorkshopPreview = WorkshopPage & {
