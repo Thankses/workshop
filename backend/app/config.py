@@ -1,6 +1,37 @@
 from functools import lru_cache
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+_ASYNC_PREFIXES: tuple[tuple[str, str], ...] = (
+    ("postgresql+asyncpg://", "postgresql+asyncpg://"),
+    ("postgres+asyncpg://", "postgresql+asyncpg://"),
+    ("postgresql+psycopg://", "postgresql+asyncpg://"),
+    ("postgresql+psycopg2://", "postgresql+asyncpg://"),
+    ("postgresql://", "postgresql+asyncpg://"),
+    ("postgres://", "postgresql+asyncpg://"),
+)
+
+
+def asyncpg_database_url(url: str) -> str:
+    raw = url.strip()
+    lowered = raw.lower()
+    for prefix, replacement in _ASYNC_PREFIXES:
+        if lowered.startswith(prefix):
+            raw = replacement + raw[len(prefix) :]
+            break
+    parts = urlsplit(raw)
+    query: list[tuple[str, str]] = []
+    for key, value in parse_qsl(parts.query, keep_blank_values=True):
+        name = key.lower()
+        if name == "sslmode":
+            query.append(("ssl", value or "require"))
+            continue
+        if name == "channel_binding":
+            continue
+        query.append((key, value))
+    return urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(query), parts.fragment))
 
 
 class Settings(BaseSettings):
@@ -45,6 +76,11 @@ class Settings(BaseSettings):
     admin_username: str = ""
     admin_password: str = ""
     admin_name: str = "Admin"
+
+    @field_validator("database_url")
+    @classmethod
+    def use_asyncpg(cls, value: str) -> str:
+        return asyncpg_database_url(value)
 
     @property
     def cors_origin_list(self) -> list[str]:
