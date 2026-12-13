@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 
+import { apiUpstream } from "../../../../lib/upstream";
+
 export const dynamic = "force-dynamic";
 
 const HOP = new Set([
@@ -16,8 +18,7 @@ const HOP = new Set([
 ]);
 
 function upstreamBase(): string {
-  const value = process.env.API_UPSTREAM ?? "http://127.0.0.1:8000";
-  return value.replace(/\/$/, "");
+  return apiUpstream();
 }
 
 async function proxy(request: Request, path: string[]): Promise<Response> {

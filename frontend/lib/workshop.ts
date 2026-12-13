@@ -1,5 +1,7 @@
 import { cookies } from "next/headers";
 
+import { apiUpstream } from "./upstream";
+
 export type Point = {
   kicker: string | null;
   title: string;
@@ -115,7 +117,7 @@ export type RegistrationPage = {
 };
 
 function upstream(): string {
-  return process.env.API_UPSTREAM ?? "http://127.0.0.1:8000";
+  return apiUpstream();
 }
 
 async function cookieHeader(): Promise<string> {
@@ -124,10 +126,15 @@ async function cookieHeader(): Promise<string> {
 }
 
 export async function fetchWorkshop(slug: string): Promise<WorkshopPage | null> {
-  const response = await fetch(`${upstream()}/api/v1/workshops/${encodeURIComponent(slug)}`, {
-    headers: { cookie: await cookieHeader() },
-    cache: "no-store",
-  });
+  let response: Response;
+  try {
+    response = await fetch(`${upstream()}/api/v1/workshops/${encodeURIComponent(slug)}`, {
+      headers: { cookie: await cookieHeader() },
+      cache: "no-store",
+    });
+  } catch {
+    throw new Error("Workshop could not be loaded");
+  }
   if (response.status === 404) {
     return null;
   }
