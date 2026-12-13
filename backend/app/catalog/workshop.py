@@ -25,7 +25,7 @@ from app.models import (
     WorkshopPoint,
     WorkshopSession,
 )
-from app.public.format import (
+from app.catalog.format import (
     clock_label,
     display_phone,
     early_is_open,

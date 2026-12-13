@@ -3,7 +3,7 @@ from datetime import datetime
 import pytest
 from app.config import get_settings
 from app.main import create_app
-from app.public.format import early_is_open, hero_lines, weekday_label
+from app.catalog.format import early_is_open, hero_lines, weekday_label
 from fastapi.testclient import TestClient
 
 

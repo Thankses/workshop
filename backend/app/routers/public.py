@@ -8,7 +8,7 @@ from app.auth.deps import CurrentUser, optional_user
 from app.db import get_db
 from app.http import fail
 from app.models import Host, Registration, SlugRedirect, Workshop
-from app.public.workshop import registration_payload, workshop_payload
+from app.catalog.workshop import registration_payload, workshop_payload
 
 router = APIRouter()
 

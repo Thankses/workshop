@@ -21,7 +21,7 @@ from app.hosting.store import (
 )
 from app.http import fail
 from app.models import Host, Workshop
-from app.public.workshop import workshop_payload
+from app.catalog.workshop import workshop_payload
 
 router = APIRouter()
 

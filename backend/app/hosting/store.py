@@ -44,7 +44,7 @@ from app.models import (
     WorkshopContent,
     WorkshopPoint,
 )
-from app.public.format import clock_label, weekday_label
+from app.catalog.format import clock_label, weekday_label
 
 TIMEZONE = "Asia/Kolkata"
 

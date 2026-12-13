@@ -27,7 +27,7 @@ from app.models import (
     TestimonialConsent,
     Workshop,
 )
-from app.public.format import early_is_open
+from app.catalog.format import early_is_open
 
 router = APIRouter()
 
