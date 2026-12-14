@@ -386,6 +386,7 @@ export function Wizard({
               config={config ?? null}
               appleEnabled={appleEnabled ?? false}
               nextPath={nextPath ?? "/host"}
+              allowAdmin={admin}
             />
           </div>
         </main>

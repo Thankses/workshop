@@ -26,12 +26,14 @@ export function SignInDialog({
   nextPath,
   onClose,
   embedded,
+  allowAdmin = false,
 }: {
   config: FirebaseConfig | null;
   appleEnabled: boolean;
   nextPath: string;
   onClose?: () => void;
   embedded?: boolean;
+  allowAdmin?: boolean;
 }) {
   const router = useRouter();
   const [emailOpen, setEmailOpen] = useState(false);
@@ -149,8 +151,10 @@ export function SignInDialog({
               </form>
             ) : null}
           </>
-        ) : null}
-      <AdminSignIn nextPath={nextPath} variant="dialog" />
+        ) : (
+          <p className="fine">Google and email sign-in are not configured on this server.</p>
+        )}
+      {allowAdmin ? <AdminSignIn nextPath={nextPath} variant="dialog" /> : null}
       {message ? <p className="fine">{message}</p> : null}
     </>
   );
