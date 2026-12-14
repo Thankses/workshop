@@ -1,4 +1,6 @@
-from app.config import asyncpg_database_url
+import pytest
+from app.auth.firebase import AuthNotConfiguredError, _certificate
+from app.config import Settings, asyncpg_database_url
 
 
 def test_rewrites_neon_postgres_url() -> None:
@@ -15,3 +17,23 @@ def test_rewrites_neon_postgres_url() -> None:
 def test_keeps_asyncpg_url() -> None:
     url = "postgresql+asyncpg://thankses:thankses@postgres:5432/thankses"
     assert asyncpg_database_url(url) == url
+
+
+def _settings(**kwargs: str) -> Settings:
+    return Settings(
+        database_url="postgresql+asyncpg://thankses:thankses@localhost/thankses",
+        redis_url="redis://localhost:6379/0",
+        firebase_service_account_path="",
+        firebase_service_account_json="",
+        **kwargs,
+    )
+
+
+def test_firebase_rejects_invalid_json() -> None:
+    with pytest.raises(AuthNotConfiguredError):
+        _certificate(_settings(firebase_service_account_json="{"))
+
+
+def test_firebase_rejects_missing_account() -> None:
+    with pytest.raises(AuthNotConfiguredError):
+        _certificate(_settings())

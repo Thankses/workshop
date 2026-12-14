@@ -56,6 +56,7 @@ class Settings(BaseSettings):
     pass_checkin_jwt_issuer: str = "thankses.com"
     revalidate_secret: str = ""
     firebase_service_account_path: str = ""
+    firebase_service_account_json: str = ""
     razorpay_key_id: str = ""
     razorpay_key_secret: str = ""
     razorpay_webhook_secret: str = ""

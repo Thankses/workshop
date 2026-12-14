@@ -20,6 +20,30 @@ import { GoogleIcon } from "./icons";
 
 const EMAIL_KEY = "thankses.emailForSignIn";
 
+function signInMessage(error: unknown): string {
+  if (error instanceof ApiError) {
+    return error.message;
+  }
+  if (error instanceof FirebaseError) {
+    if (error.code === "auth/unauthorized-domain") {
+      return "This website is not authorised for Google sign-in.";
+    }
+    if (error.code === "auth/operation-not-allowed") {
+      return "Google sign-in is not enabled.";
+    }
+    if (error.code === "auth/invalid-api-key") {
+      return "Google sign-in is misconfigured.";
+    }
+    if (error.code === "auth/network-request-failed") {
+      return "Network error during sign-in. Try again.";
+    }
+  }
+  if (error instanceof FirebaseError) {
+    return `Sign-in did not finish (${error.code}).`;
+  }
+  return "Sign-in did not finish. Try again.";
+}
+
 export function SignInDialog({
   config,
   appleEnabled,
@@ -82,7 +106,7 @@ export function SignInDialog({
         setBusy(false);
         return;
       }
-      setMessage(error instanceof ApiError ? error.message : "Sign-in did not finish. Try again.");
+      setMessage(signInMessage(error));
       setBusy(false);
     }
   }
@@ -102,7 +126,7 @@ export function SignInDialog({
       });
       setMessage("Check your email for a sign-in link.");
     } catch (error) {
-      setMessage(error instanceof ApiError ? error.message : "Sign-in did not finish. Try again.");
+      setMessage(signInMessage(error));
     } finally {
       setBusy(false);
     }

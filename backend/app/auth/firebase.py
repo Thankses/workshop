@@ -1,3 +1,4 @@
+import json
 import logging
 from dataclasses import dataclass
 from pathlib import Path
@@ -6,7 +7,7 @@ from firebase_admin import auth, credentials, get_app, initialize_app
 from firebase_admin.exceptions import FirebaseError
 
 from app.auth.values import normalize_email
-from app.config import get_settings
+from app.config import Settings, get_settings
 
 logger = logging.getLogger("thankses.auth")
 
@@ -29,18 +30,35 @@ class VerifiedIdentity:
 _ready = False
 
 
-def _application() -> object:
-    global _ready
-    settings = get_settings()
+def _certificate(settings: Settings) -> credentials.Certificate:
+    raw = settings.firebase_service_account_json.strip()
+    if raw:
+        try:
+            payload = json.loads(raw)
+        except json.JSONDecodeError as exc:
+            raise AuthNotConfiguredError from exc
+        if not isinstance(payload, dict):
+            raise AuthNotConfiguredError
+        return credentials.Certificate(payload)
     path = Path(settings.firebase_service_account_path)
     if not settings.firebase_service_account_path or not path.is_file():
         raise AuthNotConfiguredError
-    if not _ready:
-        try:
-            initialize_app(credentials.Certificate(str(path)))
-        except (OSError, ValueError) as exc:
-            raise AuthNotConfiguredError from exc
-        _ready = True
+    return credentials.Certificate(str(path))
+
+
+def _application() -> object:
+    global _ready
+    if _ready:
+        return get_app()
+    try:
+        cert = _certificate(get_settings())
+    except (OSError, ValueError, TypeError) as exc:
+        raise AuthNotConfiguredError from exc
+    try:
+        initialize_app(cert)
+    except ValueError:
+        pass
+    _ready = True
     return get_app()
 
 
