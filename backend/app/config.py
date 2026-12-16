@@ -83,6 +83,11 @@ class Settings(BaseSettings):
     def use_asyncpg(cls, value: str) -> str:
         return asyncpg_database_url(value)
 
+    @field_validator("razorpay_key_id", "razorpay_key_secret", "razorpay_webhook_secret")
+    @classmethod
+    def strip_secret(cls, value: str) -> str:
+        return value.strip().strip('"').strip("'")
+
     @property
     def cors_origin_list(self) -> list[str]:
         return [item.strip() for item in self.cors_origins.split(",") if item.strip()]

@@ -1,5 +1,6 @@
 import hashlib
 import hmac
+import logging
 import secrets
 import uuid
 from datetime import timedelta
@@ -29,6 +30,7 @@ from app.models import (
 )
 from app.catalog.format import early_is_open
 
+logger = logging.getLogger("thankses.checkout")
 router = APIRouter()
 
 
@@ -123,7 +125,11 @@ async def _razorpay_order(receipt: str, amount: int, registration_id: uuid.UUID)
             )
     except httpx.HTTPError:
         fail(503, "not_ready", "Payment checkout could not be reached")
+    if response.status_code in {401, 403}:
+        logger.warning("razorpay rejected credentials")
+        fail(503, "not_ready", "Payment checkout is not configured")
     if response.status_code >= 400:
+        logger.warning("razorpay order failed status=%s", response.status_code)
         fail(503, "not_ready", "Payment checkout could not be started")
     body = response.json()
     order_id = body.get("id")
