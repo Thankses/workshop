@@ -96,6 +96,18 @@ async def _held(db: AsyncSession, workshop_id: uuid.UUID) -> int:
     return int(paid or 0) + int(holds or 0)
 
 
+def razorpay_error_message(payload: object) -> str:
+    if not isinstance(payload, dict):
+        return ""
+    err = payload.get("error")
+    if not isinstance(err, dict):
+        return ""
+    description = err.get("description")
+    if isinstance(description, str) and description.strip():
+        return description.strip()[:200]
+    return ""
+
+
 def _checkout(registration: Registration, order: Order, key_id: str) -> dict[str, object]:
     return {
         "registration_id": str(registration.id),
@@ -125,14 +137,20 @@ async def _razorpay_order(receipt: str, amount: int, registration_id: uuid.UUID)
             )
     except httpx.HTTPError:
         fail(503, "not_ready", "Payment checkout could not be reached")
+    try:
+        payload: object = response.json()
+    except ValueError:
+        payload = None
     if response.status_code in {401, 403}:
         logger.warning("razorpay rejected credentials")
         fail(503, "not_ready", "Payment checkout is not configured")
     if response.status_code >= 400:
-        logger.warning("razorpay order failed status=%s", response.status_code)
+        detail = razorpay_error_message(payload)
+        logger.warning("razorpay order failed status=%s detail=%s", response.status_code, detail)
+        fail(503, "not_ready", detail or "Payment checkout could not be started")
+    if not isinstance(payload, dict):
         fail(503, "not_ready", "Payment checkout could not be started")
-    body = response.json()
-    order_id = body.get("id")
+    order_id = payload.get("id")
     if not isinstance(order_id, str) or not order_id:
         fail(503, "not_ready", "Payment checkout could not be started")
     return order_id

@@ -37,3 +37,14 @@ def test_firebase_rejects_invalid_json() -> None:
 def test_firebase_rejects_missing_account() -> None:
     with pytest.raises(AuthNotConfiguredError):
         _certificate(_settings())
+
+
+def test_razorpay_error_message() -> None:
+    from app.routers.checkout import razorpay_error_message
+
+    assert razorpay_error_message(None) == ""
+    assert razorpay_error_message({"id": "order_1"}) == ""
+    assert (
+        razorpay_error_message({"error": {"description": "Authentication failed"}})
+        == "Authentication failed"
+    )
