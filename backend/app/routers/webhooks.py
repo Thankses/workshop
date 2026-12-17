@@ -13,6 +13,7 @@ from app.config import get_settings
 from app.db import get_db
 from app.http import fail
 from app.models import WebhookEvent
+from app.jobs.seat_reserved import queue_seat_reserved
 from app.payments.confirm import confirm_captured_payment
 from app.payments.razorpay import captured_at
 
@@ -147,6 +148,8 @@ async def razorpay_webhook(
         if result.outcome == "unknown_order":
             logger.warning("unknown razorpay order on webhook")
         await db.commit()
+        if result.outcome == "paid" and result.registration_id is not None:
+            await queue_seat_reserved(request.app.state.redis, db, result.registration_id)
     except OperationalError:
         await db.rollback()
         logger.warning("temporary webhook failure")

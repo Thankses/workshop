@@ -1,16 +1,40 @@
+import logging
 import uuid
 
 from fastapi import APIRouter, Depends, Request
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.deps import CurrentUser, optional_user
+from app.auth.rate_limit import allow_thanks
+from app.catalog.workshop import registration_payload, workshop_payload
+from app.config import get_settings
 from app.db import get_db
 from app.http import fail
-from app.models import Host, Registration, SlugRedirect, Workshop
-from app.catalog.workshop import registration_payload, workshop_payload
+from app.models import Host, Registration, SlugRedirect, Thanks, Workshop
+from app.net import client_ip, guest_ip_hash
 
 router = APIRouter()
+logger = logging.getLogger("thankses.thanks")
+
+ALLOWED_CHIPS = {
+    "Clear explanations",
+    "Practical demos",
+    "Patient",
+    "Great Q&A",
+    "Helpful starter kit",
+    "Actionable tips",
+}
+
+
+class ThanksIn(BaseModel):
+    rating: int = Field(ge=1, le=5)
+    message: str = Field(default="", max_length=200)
+    chips: list[str] = Field(default_factory=list, max_length=6)
+    gift: str | None = Field(default=None, max_length=16)
+    amount_paise: int | None = Field(default=None, ge=1)
+    monthly: bool = False
 
 
 async def _viewer(
@@ -42,7 +66,49 @@ async def read_workshop(
 
 
 @router.get("/hosts/{slug}")
-async def read_host(slug: str, db: AsyncSession = Depends(get_db)) -> dict[str, object]:
+async def read_host(
+    slug: str,
+    db: AsyncSession = Depends(get_db),
+    viewer: CurrentUser | None = Depends(_viewer),
+) -> dict[str, object]:
+    host, workshop = await _published_host(db, slug)
+    payload = await workshop_payload(db, workshop, viewer)
+    payload["came_from"] = "landing"
+    return payload
+
+
+@router.post("/hosts/{slug}/thanks")
+async def send_thanks(
+    slug: str,
+    body: ThanksIn,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    viewer: CurrentUser | None = Depends(_viewer),
+) -> dict[str, str]:
+    settings = get_settings()
+    ip = client_ip(request, settings)
+    await allow_thanks(request.app.state.redis, ip)
+    if body.monthly or (body.gift is not None and body.gift.strip()):
+        fail(503, "not_ready", "Appreciation gifts could not be started")
+    host, _workshop = await _published_host(db, slug)
+    chips = [chip for chip in body.chips if chip in ALLOWED_CHIPS]
+    thanks = Thanks(
+        host_id=host.id,
+        user_id=viewer.id if viewer is not None else None,
+        rating=body.rating,
+        message=body.message.strip()[:200],
+        chips=chips,
+        kind="free",
+        status="confirmed",
+        guest_ip_hash=None if viewer is not None else guest_ip_hash(ip, settings),
+    )
+    db.add(thanks)
+    await db.commit()
+    logger.info("thanks recorded host=%s id=%s", host.slug, thanks.id)
+    return {"id": str(thanks.id), "status": "confirmed"}
+
+
+async def _published_host(db: AsyncSession, slug: str) -> tuple[Host, Workshop]:
     host = await db.scalar(select(Host).where(Host.slug == slug))
     if host is None:
         fail(404, "not_found", "This host is not published")
@@ -56,9 +122,7 @@ async def read_host(slug: str, db: AsyncSession = Depends(get_db)) -> dict[str, 
     )
     if workshop is None:
         fail(404, "not_found", "This host is not published")
-    payload = await workshop_payload(db, workshop, None)
-    payload["came_from"] = "landing"
-    return payload
+    return host, workshop
 
 
 @router.get("/registrations/{registration_id}")

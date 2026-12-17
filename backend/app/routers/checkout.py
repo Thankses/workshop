@@ -26,6 +26,7 @@ from app.models import (
     Workshop,
 )
 from app.net import client_ip
+from app.jobs.seat_reserved import queue_seat_reserved
 from app.payments.confirm import confirm_captured_payment
 from app.payments.razorpay import (
     RazorpayError,
@@ -308,6 +309,7 @@ async def start_registration(
 @router.post("/payments/verify")
 async def verify_payment(
     body: VerifyIn,
+    request: Request,
     db: AsyncSession = Depends(get_db),
     user: CurrentUser = Depends(current),
 ) -> dict[str, str]:
@@ -352,6 +354,8 @@ async def verify_payment(
     await db.commit()
     if result.registration_id is None:
         fail(400, "validation_error", "That payment could not be verified")
+    if result.outcome == "paid":
+        await queue_seat_reserved(request.app.state.redis, db, result.registration_id)
     if result.outcome == "refund_due":
         return {"registration_id": str(result.registration_id), "status": "refund_due"}
     return {"registration_id": str(result.registration_id)}

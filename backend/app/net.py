@@ -1,3 +1,6 @@
+import hashlib
+import hmac
+
 from fastapi import Request
 
 from app.config import Settings
@@ -11,3 +14,8 @@ def client_ip(request: Request, settings: Settings) -> str:
     if not forwarded.strip():
         return peer
     return forwarded.split(",")[0].strip() or peer
+
+
+def guest_ip_hash(ip: str, settings: Settings) -> str:
+    pepper = settings.pass_checkin_jwt_secret or settings.revalidate_secret or settings.public_app_url
+    return hmac.new(pepper.encode(), ip.encode(), hashlib.sha256).hexdigest()

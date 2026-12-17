@@ -58,3 +58,13 @@ async def allow_registration(redis: Redis, user_id: str, ip: str) -> None:
     )
     if not user_ok or not ip_ok:
         fail(429, "rate_limited", "Too many checkout attempts. Try again later")
+
+
+THANKS_WINDOW = 60 * 60
+THANKS_PER_IP = 10
+
+
+async def allow_thanks(redis: Redis, ip: str) -> None:
+    allowed = await _allow(redis, f"thankses:ratelimit:thanks:ip:{ip}", THANKS_PER_IP, THANKS_WINDOW)
+    if not allowed:
+        fail(429, "rate_limited", "Too many thanks. Try again later")

@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
+import { ApiError, api } from "../../lib/api";
 import type { WorkshopPage } from "../../lib/workshop";
 import { HeartIcon, StarIcon } from "./icons";
 import { Face, Socials, ThanksCount } from "./pieces";
@@ -16,9 +17,9 @@ const CHIPS = [
 ];
 
 const GIFTS = [
-  { label: "Coffee", amount: "₹199" },
-  { label: "Pizza", amount: "₹499" },
-  { label: "Generous", amount: "₹999" },
+  { label: "Coffee", amount: "₹199", paise: 19900 },
+  { label: "Pizza", amount: "₹499", paise: 49900 },
+  { label: "Generous", amount: "₹999", paise: 99900 },
 ];
 
 export function AppreciateScreen({
@@ -33,9 +34,60 @@ export function AppreciateScreen({
   const [stars, setStars] = useState(0);
   const [chips, setChips] = useState<string[]>([]);
   const [gift, setGift] = useState<string | null>(null);
+  const [message, setMessage] = useState("");
+  const [customAmount, setCustomAmount] = useState("");
+  const [monthly, setMonthly] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [sent, setSent] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+  const [thanksLabel, setThanksLabel] = useState(workshop.host.thanks_label);
   const feedback = mode === "feedback";
   const host = workshop.host;
   const links = [host.linkedin, host.github, host.x, host.youtube, host.website].some(Boolean);
+
+  useEffect(() => {
+    if (!toast) {
+      return;
+    }
+    const timer = window.setTimeout(() => setToast(null), 3200);
+    return () => window.clearTimeout(timer);
+  }, [toast]);
+
+  async function sendThanks() {
+    if (sent || busy) {
+      return;
+    }
+    if (stars < 1) {
+      setToast(feedback ? "Please rate the session to unlock your certificate" : "Add a star rating");
+      return;
+    }
+    const selected = GIFTS.find((item) => item.label === gift);
+    const customPaise = gift === "custom" ? Math.round(Number(customAmount) * 100) : null;
+    setBusy(true);
+    try {
+      await api<{ id: string; status: string }>(`/hosts/${host.slug}/thanks`, {
+        method: "POST",
+        body: JSON.stringify({
+          rating: stars,
+          message,
+          chips,
+          gift: gift === "custom" ? "custom" : selected ? selected.label.toLowerCase() : null,
+          amount_paise: selected?.paise ?? (customPaise && customPaise > 0 ? customPaise : null),
+          monthly,
+        }),
+      });
+      setSent(true);
+      setThanksLabel((current) => {
+        const count = Number.parseInt(current.replace(/\D/g, ""), 10);
+        const next = Number.isFinite(count) ? count + 1 : 1;
+        return `${next.toLocaleString("en-IN")} Thankses`;
+      });
+    } catch (error) {
+      setToast(error instanceof ApiError ? error.message : error instanceof Error ? error.message : "Thanks could not be sent");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   return (
     <section className="screen" id="appreciate">
@@ -59,12 +111,18 @@ export function AppreciateScreen({
           <div className="meta">
             <span className="count">
               <HeartIcon />
-              <ThanksCount label={host.thanks_label} />
+              <ThanksCount label={thanksLabel} />
             </span>
             {links ? <Socials host={host} appreciate={workshop.paths.appreciate} logo={false} /> : null}
           </div>
         </div>
-        <form id="thanksForm" onSubmit={(event) => event.preventDefault()}>
+        <form
+          id="thanksForm"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void sendThanks();
+          }}
+        >
           <h2>{feedback ? "Your feedback matters" : `Appreciate ${host.first_name}`}</h2>
           <p className="fbnote" id="fbnote" hidden={!feedback}>
             Required to unlock your certificate. Please rate the session.
@@ -83,7 +141,13 @@ export function AppreciateScreen({
               </button>
             ))}
           </div>
-          <textarea maxLength={200} aria-label="Appreciation message" placeholder="Write a few words of thanks" />
+          <textarea
+            maxLength={200}
+            aria-label="Appreciation message"
+            placeholder="Write a few words of thanks"
+            value={message}
+            onChange={(event) => setMessage(event.target.value)}
+          />
           <div className="chips">
             {CHIPS.map((chip) => (
               <button
@@ -125,17 +189,36 @@ export function AppreciateScreen({
               placeholder="Enter ₹ amount"
               aria-label="Custom amount"
               hidden={gift !== "custom"}
+              value={customAmount}
+              onChange={(event) => setCustomAmount(event.target.value)}
             />
             <label className="monthly">
-              <input type="checkbox" />
+              <input type="checkbox" checked={monthly} onChange={(event) => setMonthly(event.target.checked)} />
               Make it monthly · cancel anytime
             </label>
           </details>
-          <button type="button" className="btn dark" id="sendBtn">
-            {feedback ? "Send feedback & unlock certificate" : "Send Thanks"}
+          <button
+            type="button"
+            className={sent ? "btn done" : "btn dark"}
+            id="sendBtn"
+            disabled={busy || sent}
+            onClick={() => void sendThanks()}
+          >
+            {sent
+              ? feedback
+                ? "✓ Feedback sent. Unlocking certificate…"
+                : `✓ Thanks sent to ${host.first_name}!`
+              : feedback
+                ? "Send feedback & unlock certificate"
+                : "Send Thanks"}
           </button>
         </form>
       </main>
+      {toast ? (
+        <div className="toast" role="status">
+          {toast}
+        </div>
+      ) : null}
     </section>
   );
 }

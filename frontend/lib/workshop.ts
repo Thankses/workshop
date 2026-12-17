@@ -160,6 +160,7 @@ export async function fetchHost(slug: string): Promise<WorkshopPage | null> {
   let response: Response;
   try {
     response = await fetch(`${upstream()}/api/v1/hosts/${encodeURIComponent(slug)}`, {
+      headers: { cookie: await cookieHeader() },
       cache: "no-store",
       redirect: "manual",
     });

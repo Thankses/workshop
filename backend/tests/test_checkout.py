@@ -1189,3 +1189,104 @@ def test_registration_rejects_invalid_phone(
             await engine.dispose()
 
         asyncio.run(wipe())
+
+
+def test_paid_verify_queues_seat_reserved_email(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    jobs: list[dict[str, object]] = []
+
+    async def fake_order(*_args: object, **_kwargs: object) -> str:
+        return f"order_{uuid.uuid4().hex[:10]}"
+
+    async def fake_fetch(_settings: object, payment_id: str) -> dict[str, Any]:
+        return {
+            "id": payment_id,
+            "order_id": current["order_id"],
+            "amount": 24900,
+            "currency": "INR",
+            "status": "captured",
+            "created_at": int(time.time()),
+        }
+
+    async def capture(_redis: object, job: dict[str, object]) -> None:
+        jobs.append(job)
+
+    current: dict[str, str] = {}
+    monkeypatch.setattr("app.routers.checkout.create_order", fake_order)
+    monkeypatch.setattr("app.routers.checkout.fetch_payment", fake_fetch)
+    monkeypatch.setattr("app.jobs.seat_reserved.enqueue", capture)
+    settings = get_settings()
+    previous_key = settings.resend_api_key
+    settings.resend_api_key = previous_key or "test-not-sent"
+    token = f"token-{uuid.uuid4().hex}"
+    email = f"t-{uuid.uuid4().hex[:10]}@example.com"
+    client.identities[token] = _identity(token, email)  # type: ignore[attr-defined]
+    _sign_in(client, token)
+
+    async def setup() -> tuple[str, uuid.UUID]:
+        engine = create_async_engine(get_settings().database_url)
+        async with session_maker(engine)() as session:
+            _, workshop = await _insert_workshop(session, slug=f"em-{uuid.uuid4().hex[:10]}")
+            await session.commit()
+            result = workshop.slug, workshop.id
+        await engine.dispose()
+        return result
+
+    slug, workshop_id = asyncio.run(setup())
+    try:
+        started = client.post(
+            "/api/v1/registrations",
+            json={
+                "slug": slug,
+                "plan": "standard",
+                "name": "Rohan Kulkarni",
+                "email": email,
+                "phone": "9876543210",
+            },
+            headers=_csrf(client),
+        )
+        assert started.status_code == 200, started.text
+        body = started.json()
+        current["order_id"] = body["order_id"]
+        payment_id = f"pay_{uuid.uuid4().hex[:10]}"
+        verified = client.post(
+            "/api/v1/payments/verify",
+            json={
+                "registration_id": body["registration_id"],
+                "razorpay_order_id": body["order_id"],
+                "razorpay_payment_id": payment_id,
+                "razorpay_signature": _verify_signature(body["order_id"], payment_id),
+            },
+            headers=_csrf(client),
+        )
+        assert verified.status_code == 200, verified.text
+        assert "status" not in verified.json()
+        assert len(jobs) == 1
+        assert jobs[0]["kind"] == "email.seat_reserved"
+        assert jobs[0]["to"] == email
+        assert jobs[0]["idempotency_key"] == f"seat-reserved:{body['registration_id']}"
+        assert "meet.google" not in str(jobs[0]).lower()
+        again = client.post(
+            "/api/v1/payments/verify",
+            json={
+                "registration_id": body["registration_id"],
+                "razorpay_order_id": body["order_id"],
+                "razorpay_payment_id": payment_id,
+                "razorpay_signature": _verify_signature(body["order_id"], payment_id),
+            },
+            headers=_csrf(client),
+        )
+        assert again.status_code == 200
+        assert len(jobs) == 1
+    finally:
+        settings.resend_api_key = previous_key
+
+        async def wipe() -> None:
+            engine = create_async_engine(get_settings().database_url)
+            async with session_maker(engine)() as session:
+                await _cleanup(session, workshop_id)
+            await engine.dispose()
+
+        asyncio.run(wipe())

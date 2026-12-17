@@ -32,7 +32,7 @@ export default async function AppreciatePage({
     <WorkshopFrame
       cancelled={false}
       banner={null}
-      signedIn={false}
+      signedIn={Boolean(workshop.viewer)}
       config={firebasePublicConfig()}
       appleEnabled={appleSignInEnabled()}
       nextPath={workshop.paths.appreciate}
