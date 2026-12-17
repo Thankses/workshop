@@ -13,6 +13,7 @@ import {
   ShareBlock,
   ThanksCount,
 } from "./pieces";
+import { SignOutButton } from "./sign-out-button";
 
 const buyQuery = (workshop: WorkshopPage) =>
   `${workshop.paths.register}?plan=${workshop.early_open ? "early" : "standard"}`;
@@ -30,9 +31,13 @@ export function LandingScreen({ workshop }: { workshop: WorkshopPage }) {
           <a className="wide" href={workshop.paths.register}>
             Register
           </a>
-          <button data-act="signin" className="signlabel" type="button">
-            {workshop.viewer ? "✓ Signed in" : "Sign in"}
-          </button>
+          {workshop.viewer ? (
+            <SignOutButton />
+          ) : (
+            <button data-act="signin" className="signlabel" type="button">
+              Sign in
+            </button>
+          )}
         </nav>
       </header>
       <main>

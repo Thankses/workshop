@@ -6,6 +6,7 @@ import { useEffect, useState, type MouseEvent } from "react";
 import { ApiError, api } from "../../lib/api";
 import type { WorkshopPage } from "../../lib/workshop";
 import { Brand, Details, Dock, EarlyNote, Face, Facts, Footer, ShareBlock, Socials } from "./pieces";
+import { SignOutButton } from "./sign-out-button";
 
 type CheckoutOrder = {
   registration_id: string;
@@ -192,7 +193,10 @@ export function RegisterScreen({ workshop, plan }: { workshop: WorkshopPage; pla
     <section className={sheet ? "screen sheet" : "screen"} id="register">
       <header>
         <Brand workshop={workshop} />
-        <span className="quiet">Early bird ends {workshop.early_day}</span>
+        <nav className="top">
+          <span className="quiet">Early bird ends {workshop.early_day}</span>
+          {workshop.viewer ? <SignOutButton /> : null}
+        </nav>
       </header>
       <main>
         <div className="info">
@@ -271,15 +275,15 @@ export function RegisterScreen({ workshop, plan }: { workshop: WorkshopPage; pla
             ) : null}
             <label className="field">
               <span>Full name</span>
-              <input id="name" required autoComplete="name" placeholder="Rohan Kulkarni" defaultValue={workshop.viewer?.name ?? ""} />
+              <input id="name" required autoComplete="off" placeholder="Rohan Kulkarni" defaultValue="" />
             </label>
             <label className="field">
               <span>Email</span>
-              <input id="mail" type="email" required autoComplete="email" placeholder="rohan@studio.in" defaultValue={workshop.viewer?.email ?? ""} />
+              <input id="mail" type="email" required autoComplete="off" placeholder="rohan@studio.in" defaultValue="" />
             </label>
             <label className="field">
               <span>Phone</span>
-              <input id="phone" type="tel" required autoComplete="tel" placeholder="+91 98765 43210" defaultValue={workshop.viewer?.phone ?? ""} />
+              <input id="phone" type="tel" required autoComplete="off" placeholder="+91 98765 43210" defaultValue="" />
             </label>
             {registration ? (
               <a className="btn red" id="payBtn" href={`/registrations/${registration}`}>
