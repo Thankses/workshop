@@ -351,7 +351,13 @@ export function RegisterScreen({
                 )}
               </>
             ) : (
-              <SignInDialog embedded config={config} appleEnabled={appleEnabled} nextPath={registerNext} />
+              <SignInDialog
+                embedded
+                config={config}
+                appleEnabled={appleEnabled}
+                nextPath={registerNext}
+                allowEmail={false}
+              />
             )}
           </form>
           <p className="fine">
