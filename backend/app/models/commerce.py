@@ -21,7 +21,7 @@ class Registration(Timestamped, Base):
     __tablename__ = "registrations"
     __table_args__ = (
         CheckConstraint(
-            "status IN ('pending', 'paid', 'failed', 'expired', 'refunded', 'cancelled')",
+            "status IN ('pending', 'paid', 'failed', 'expired', 'refunded', 'cancelled', 'refund_due')",
             name="status",
         ),
         CheckConstraint("plan IN ('early', 'standard')", name="plan"),
@@ -56,7 +56,7 @@ class Registration(Timestamped, Base):
     status: Mapped[str] = mapped_column(Text, nullable=False, server_default=text("'pending'"))
     attendee_name: Mapped[str] = mapped_column(Text, nullable=False)
     email: Mapped[str] = mapped_column(Text, nullable=False)
-    phone_e164: Mapped[str] = mapped_column(Text, nullable=False)
+    phone_e164: Mapped[str | None] = mapped_column(Text)
     seat_number: Mapped[int | None] = mapped_column(Integer)
     price_locked_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False

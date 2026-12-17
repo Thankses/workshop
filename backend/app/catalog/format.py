@@ -40,7 +40,9 @@ def split_headline(text: str) -> tuple[str, str | None]:
     return f"{left}.", right
 
 
-def display_phone(value: str) -> str:
+def display_phone(value: str | None) -> str:
+    if not value:
+        return ""
     if value.startswith("+91") and len(value) == 13 and value[1:].isdigit():
         national = value[3:]
         return f"+91 {national[:5]} {national[5:]}"

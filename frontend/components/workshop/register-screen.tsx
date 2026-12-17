@@ -4,8 +4,10 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState, type MouseEvent } from "react";
 
 import { ApiError, api } from "../../lib/api";
+import type { FirebaseConfig } from "../../lib/firebase";
 import type { WorkshopPage } from "../../lib/workshop";
 import { Brand, Details, Dock, EarlyNote, Face, Facts, Footer, ShareBlock, Socials } from "./pieces";
+import { SignInDialog } from "./sign-in-dialog";
 import { SignOutButton } from "./sign-out-button";
 
 type CheckoutOrder = {
@@ -70,16 +72,28 @@ function Countdown({ startsAt }: { startsAt: string }) {
   return <span id="countdown">{label}</span>;
 }
 
-export function RegisterScreen({ workshop, plan }: { workshop: WorkshopPage; plan: string | null }) {
+export function RegisterScreen({
+  workshop,
+  plan,
+  config,
+  appleEnabled,
+}: {
+  workshop: WorkshopPage;
+  plan: string | null;
+  config: FirebaseConfig | null;
+  appleEnabled: boolean;
+}) {
   const router = useRouter();
   const earlyAvailable = workshop.early_open;
+  const signedIn = Boolean(workshop.viewer);
   const [fee, setFee] = useState<"early" | "standard">(earlyAvailable && plan !== "standard" ? "early" : "standard");
-  const [sheet, setSheet] = useState(plan === "early" || plan === "standard");
+  const [sheet, setSheet] = useState(signedIn || plan === "early" || plan === "standard");
   const [busy, setBusy] = useState(false);
   const [paying, setPaying] = useState<"confirming" | "success" | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const selected = fee === "early" && earlyAvailable ? workshop.prices.early : workshop.prices.standard;
   const registration = workshop.viewer?.registration_id;
+  const registerNext = `${workshop.paths.register}?plan=${fee === "early" && earlyAvailable ? "early" : "standard"}`;
 
   useEffect(() => {
     if (!toast) {
@@ -132,11 +146,15 @@ export function RegisterScreen({ workshop, plan }: { workshop: WorkshopPage; pla
         name: "Thankses",
         description: workshop.title,
         order_id: order.order_id,
-        prefill: { name, email, contact: phone },
+        prefill: {
+          name,
+          email,
+          ...(phone.trim() ? { contact: phone } : {}),
+        },
         notes: { registration_id: order.registration_id },
         handler: (response: RazorpaySuccess) => {
           setPaying("confirming");
-          void api<{ registration_id: string }>("/payments/verify", {
+          void api<{ registration_id: string; status?: string }>("/payments/verify", {
             method: "POST",
             body: JSON.stringify({
               registration_id: order.registration_id,
@@ -145,7 +163,17 @@ export function RegisterScreen({ workshop, plan }: { workshop: WorkshopPage; pla
               razorpay_signature: response.razorpay_signature,
             }),
           })
-            .then(() => {
+            .then((result) => {
+              if (result.status === "pending") {
+                setPaying(null);
+                setToast("We're still confirming your payment. You can stay on this page.");
+                return;
+              }
+              if (result.status === "refund_due") {
+                setPaying(null);
+                setToast("Payment received. We'll review it and refund if a seat isn't available.");
+                return;
+              }
               setPaying("success");
               window.setTimeout(() => router.push(`/registrations/${order.registration_id}`), 900);
             })
@@ -172,16 +200,15 @@ export function RegisterScreen({ workshop, plan }: { workshop: WorkshopPage; pla
   }
 
   function onPay(event: MouseEvent<HTMLButtonElement>) {
+    event.preventDefault();
+    event.stopPropagation();
     const form = event.currentTarget.form;
     if (form && !form.reportValidity()) {
-      event.stopPropagation();
       return;
     }
     if (!workshop.viewer) {
       return;
     }
-    event.preventDefault();
-    event.stopPropagation();
     if (registration) {
       router.push(`/registrations/${registration}`);
       return;
@@ -267,39 +294,64 @@ export function RegisterScreen({ workshop, plan }: { workshop: WorkshopPage; pla
                 Standard <b>{workshop.prices.standard}</b>
               </button>
             </div>
-            {fee === "early" && earlyAvailable ? (
+            {signedIn && fee === "early" && earlyAvailable ? (
               <label className="opt" id="featureRow">
                 <input type="checkbox" id="feature" />
                 <span>Feature my profile and testimonial. Optional, and I can withdraw it.</span>
               </label>
             ) : null}
-            <label className="field">
-              <span>Full name</span>
-              <input id="name" required autoComplete="off" placeholder="Rohan Kulkarni" defaultValue="" />
-            </label>
-            <label className="field">
-              <span>Email</span>
-              <input id="mail" type="email" required autoComplete="off" placeholder="rohan@studio.in" defaultValue="" />
-            </label>
-            <label className="field">
-              <span>Phone</span>
-              <input id="phone" type="tel" required autoComplete="off" placeholder="+91 98765 43210" defaultValue="" />
-            </label>
-            {registration ? (
-              <a className="btn red" id="payBtn" href={`/registrations/${registration}`}>
-                View your confirmation →
-              </a>
+            {signedIn ? (
+              <>
+                <label className="field">
+                  <span>Full name</span>
+                  <input
+                    id="name"
+                    required
+                    autoComplete="off"
+                    placeholder="Rohan Kulkarni"
+                    defaultValue={workshop.viewer?.name ?? ""}
+                  />
+                </label>
+                <label className="field">
+                  <span>Email</span>
+                  <input
+                    id="mail"
+                    type="email"
+                    required
+                    readOnly
+                    autoComplete="off"
+                    placeholder="rohan@studio.in"
+                    defaultValue={workshop.viewer?.email ?? ""}
+                  />
+                </label>
+                <label className="field">
+                  <span>Phone</span>
+                  <input
+                    id="phone"
+                    type="tel"
+                    autoComplete="off"
+                    placeholder="+91 98765 43210"
+                    defaultValue={workshop.viewer?.phone ?? ""}
+                  />
+                </label>
+                {registration ? (
+                  <a className="btn red" id="payBtn" href={`/registrations/${registration}`}>
+                    View your confirmation →
+                  </a>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn red"
+                    id="payBtn"
+                    disabled={busy || paying !== null}
+                    onClick={onPay}
+                  >
+                    Pay {selected} via Razorpay
+                  </button>
+                )}
+              </>
             ) : (
-              <button
-                type="button"
-                className="btn red"
-                id="payBtn"
-                data-act={workshop.viewer ? undefined : "signin"}
-                disabled={busy || paying !== null}
-                onClick={onPay}
-              >
-                Pay {selected} via Razorpay
-              </button>
+              <SignInDialog embedded config={config} appleEnabled={appleEnabled} nextPath={registerNext} />
             )}
           </form>
           <p className="fine">

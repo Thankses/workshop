@@ -17,6 +17,7 @@ from app.routers.checkout import router as checkout_router
 from app.routers.hosting import router as hosting_router
 from app.routers.me import router as me_router
 from app.routers.public import router as public_router
+from app.routers.webhooks import router as webhooks_router
 from app.seed import seed_claude
 
 
@@ -63,6 +64,7 @@ def create_app() -> FastAPI:
     app.include_router(me_router, prefix="/api/v1")
     app.include_router(hosting_router, prefix="/api/v1")
     app.include_router(checkout_router, prefix="/api/v1")
+    app.include_router(webhooks_router, prefix="/api/v1")
     app.include_router(admin_router, prefix="/api/v1")
     app.include_router(public_router, prefix="/api/v1")
     return app

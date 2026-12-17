@@ -11,7 +11,7 @@ import {
   type User,
 } from "firebase/auth";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState } from "react";
 
 import { AdminSignIn } from "../admin-sign-in";
 import { api, ApiError } from "../../lib/api";
@@ -111,9 +111,12 @@ export function SignInDialog({
     }
   }
 
-  async function sendLink(event: FormEvent) {
-    event.preventDefault();
+  async function sendLink() {
     if (!config) {
+      return;
+    }
+    if (!email.trim()) {
+      setMessage("Enter your email");
       return;
     }
     setBusy(true);
@@ -157,7 +160,7 @@ export function SignInDialog({
               Continue with Email
             </button>
             {emailOpen ? (
-              <form id="emailForm" onSubmit={sendLink}>
+              <div id="emailForm">
                 <label className="field">
                   <span>Email</span>
                   <input
@@ -169,10 +172,10 @@ export function SignInDialog({
                     style={{ width: "100%", padding: "8px 0", outline: 0 }}
                   />
                 </label>
-                <button type="submit" className="btn dark" disabled={busy}>
+                <button type="button" className="btn dark" disabled={busy} onClick={sendLink}>
                   Continue
                 </button>
-              </form>
+              </div>
             ) : null}
           </>
         ) : (

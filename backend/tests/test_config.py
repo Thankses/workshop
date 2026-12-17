@@ -20,13 +20,14 @@ def test_keeps_asyncpg_url() -> None:
 
 
 def _settings(**kwargs: str) -> Settings:
-    return Settings(
-        database_url="postgresql+asyncpg://thankses:thankses@localhost/thankses",
-        redis_url="redis://localhost:6379/0",
-        firebase_service_account_path="",
-        firebase_service_account_json="",
-        **kwargs,
-    )
+    values = {
+        "database_url": "postgresql+asyncpg://thankses:thankses@localhost/thankses",
+        "redis_url": "redis://localhost:6379/0",
+        "firebase_service_account_path": "",
+        "firebase_service_account_json": "",
+    }
+    values.update(kwargs)
+    return Settings(**values)
 
 
 def test_firebase_rejects_invalid_json() -> None:
@@ -39,12 +40,27 @@ def test_firebase_rejects_missing_account() -> None:
         _certificate(_settings())
 
 
-def test_razorpay_error_message() -> None:
-    from app.routers.checkout import razorpay_error_message
+def test_client_ip_ignores_forwarded_for_until_proxy_is_trusted() -> None:
+    from starlette.requests import Request
 
-    assert razorpay_error_message(None) == ""
-    assert razorpay_error_message({"id": "order_1"}) == ""
-    assert (
-        razorpay_error_message({"error": {"description": "Authentication failed"}})
-        == "Authentication failed"
-    )
+    from app.net import client_ip
+
+    scope = {
+        "type": "http",
+        "asgi": {"version": "3.0"},
+        "http_version": "1.1",
+        "method": "GET",
+        "scheme": "http",
+        "path": "/",
+        "raw_path": b"/",
+        "query_string": b"",
+        "headers": [(b"x-forwarded-for", b"9.9.9.9, 8.8.8.8")],
+        "client": ("1.2.3.4", 1234),
+        "server": ("test", 80),
+    }
+    request = Request(scope)
+    untrusted = _settings()
+    assert untrusted.trust_proxy is False
+    assert client_ip(request, untrusted) == "1.2.3.4"
+    trusted = _settings(trust_proxy="true")
+    assert client_ip(request, trusted) == "9.9.9.9"

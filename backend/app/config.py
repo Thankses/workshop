@@ -71,6 +71,7 @@ class Settings(BaseSettings):
     s3_public_base_url: str = ""
     seat_hold_minutes: int = 10
     session_ttl_days: int = 30
+    trust_proxy: bool = False
     host_approval_required: bool = False
     apple_sign_in_enabled: bool = False
     admin_email: str = ""

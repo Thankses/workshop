@@ -5,6 +5,7 @@ import pytest
 from app.auth.accounts import PENDING_ADMINS, require_role
 from app.auth.firebase import InvalidTokenError, VerifiedIdentity
 from app.auth.values import normalize_email, normalize_phone, safe_next
+from app.catalog.format import display_phone
 from app.config import get_settings
 from app.http import fail
 from app.main import create_app
@@ -19,6 +20,9 @@ def test_phone_and_paths() -> None:
     assert normalize_phone("9876543210") == "+919876543210"
     assert normalize_phone("+14155552671") == "+14155552671"
     assert normalize_phone("  ") is None
+    assert display_phone(None) == ""
+    assert display_phone("") == ""
+    assert display_phone("+919876543210") == "+91 98765 43210"
     with pytest.raises(ValueError):
         normalize_phone("123")
     assert normalize_email("Rohan@Example.com") == "rohan@example.com"

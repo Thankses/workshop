@@ -40,7 +40,12 @@ export default async function RegisterPage({
       appleEnabled={appleSignInEnabled()}
       nextPath={`${workshop.paths.register}${query.plan ? `?plan=${query.plan}` : ""}`}
     >
-      <RegisterScreen workshop={workshop} plan={query.plan ?? null} />
+      <RegisterScreen
+        workshop={workshop}
+        plan={query.plan ?? null}
+        config={firebasePublicConfig()}
+        appleEnabled={appleSignInEnabled()}
+      />
     </WorkshopFrame>
   );
 }
