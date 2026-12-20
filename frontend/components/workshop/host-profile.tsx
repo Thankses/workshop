@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { ApiError, api } from "../../lib/api";
+import { adminPath } from "../../lib/admin-path";
 import type { HostRecord } from "../../lib/editor";
 
 export function HostProfile({ hostId }: { hostId: string }) {
@@ -32,7 +33,7 @@ export function HostProfile({ hostId }: { hostId: string }) {
           return;
         }
         if (error instanceof ApiError && (error.code === "unauthorized" || error.code === "forbidden")) {
-          router.replace("/admin");
+          router.replace(adminPath());
           return;
         }
         setToast(error instanceof Error ? error.message : "Something went wrong");
@@ -86,7 +87,7 @@ export function HostProfile({ hostId }: { hostId: string }) {
           <img data-logo="" alt="" width={30} height={30} src="/brand/logo.png" />
           Thankses
         </a>
-        <a className="quiet" href="/admin">
+        <a className="quiet" href={adminPath()}>
           Admin console →
         </a>
       </header>

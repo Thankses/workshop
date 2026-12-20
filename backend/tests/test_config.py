@@ -40,10 +40,34 @@ def test_firebase_rejects_missing_account() -> None:
         _certificate(_settings())
 
 
-def test_client_ip_ignores_forwarded_for_until_proxy_is_trusted() -> None:
-    from starlette.requests import Request
+def test_admin_slug_is_hmac_hex() -> None:
+    from app.admin_url import admin_slug
 
+    assert admin_slug("") == "admin"
+    slug = admin_slug("test-secret")
+    assert len(slug) == 24
+    assert slug == admin_slug("test-secret")
+    assert slug != admin_slug("other-secret")
+    assert slug.isalnum()
+
+
+def test_admin_href_uses_settings_secret(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app import admin_url
+    from app.admin_url import admin_href
+
+    monkeypatch.setattr(
+        admin_url,
+        "get_settings",
+        lambda: _settings(admin_route_secret="test-secret"),
+    )
+    slug = admin_url.admin_slug("test-secret")
+    assert admin_href() == f"/{slug}"
+    assert admin_href("workshops", "abc", "edit") == f"/{slug}/workshops/abc/edit"
+
+
+def test_client_ip_ignores_forwarded_for_until_proxy_is_trusted() -> None:
     from app.net import client_ip
+    from starlette.requests import Request
 
     scope = {
         "type": "http",

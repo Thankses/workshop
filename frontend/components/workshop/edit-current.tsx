@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 
 import { api } from "../../lib/api";
+import { adminPath } from "../../lib/admin-path";
 import type { WorkshopRecord } from "../../lib/editor";
 
 export function EditCurrentSession() {
@@ -17,11 +18,11 @@ export function EditCurrentSession() {
           return;
         }
         const current = list.workshops.find((workshop) => workshop.status === "published") ?? list.workshops[0];
-        router.replace(current ? `/admin/workshops/${current.id}/edit` : "/admin");
+        router.replace(current ? adminPath(`workshops/${current.id}/edit`) : adminPath());
       })
       .catch(() => {
         if (!gone) {
-          router.replace("/admin");
+          router.replace(adminPath());
         }
       });
     return () => {

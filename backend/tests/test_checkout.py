@@ -1082,7 +1082,7 @@ def test_reuse_pending_order_updates_plan(
         asyncio.run(wipe())
 
 
-def test_registration_allows_missing_phone_and_uses_session_email(
+def test_registration_rejects_missing_phone(
     client: TestClient,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -1116,24 +1116,67 @@ def test_registration_allows_missing_phone_and_uses_session_email(
             },
             headers=_csrf(client),
         )
-        assert response.status_code == 200, response.text
-
-        async def stored() -> tuple[str | None, str | None]:
+        assert response.status_code == 400
+        assert response.json()["error"]["code"] == "validation_error"
+    finally:
+        async def wipe() -> None:
             engine = create_async_engine(get_settings().database_url)
             async with session_maker(engine)() as session:
-                row = await session.scalar(
-                    select(Registration).where(
+                await _cleanup(session, workshop_id)
+            await engine.dispose()
+
+        asyncio.run(wipe())
+
+
+def test_registration_uses_session_email(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def fake_order(*_args: object, **_kwargs: object) -> str:
+        return f"order_{uuid.uuid4().hex[:10]}"
+
+    monkeypatch.setattr("app.routers.checkout.create_order", fake_order)
+    token = f"token-{uuid.uuid4().hex}"
+    email = f"t-{uuid.uuid4().hex[:10]}@example.com"
+    client.identities[token] = _identity(token, email)  # type: ignore[attr-defined]
+    _sign_in(client, token)
+
+    async def setup() -> tuple[str, uuid.UUID]:
+        engine = create_async_engine(get_settings().database_url)
+        async with session_maker(engine)() as session:
+            _, workshop = await _insert_workshop(session, slug=f"em-{uuid.uuid4().hex[:10]}")
+            await session.commit()
+            result = workshop.slug, workshop.id
+        await engine.dispose()
+        return result
+
+    slug, workshop_id = asyncio.run(setup())
+    try:
+        response = client.post(
+            "/api/v1/registrations",
+            json={
+                "slug": slug,
+                "plan": "standard",
+                "name": "Rohan Kulkarni",
+                "email": "other@example.com",
+                "phone": "9876543210",
+            },
+            headers=_csrf(client),
+        )
+        assert response.status_code == 200, response.text
+
+        async def stored() -> str | None:
+            engine = create_async_engine(get_settings().database_url)
+            async with session_maker(engine)() as session:
+                value = await session.scalar(
+                    select(Registration.email).where(
                         Registration.id == uuid.UUID(response.json()["registration_id"])
                     )
                 )
-                assert row is not None
-                result = row.email, row.phone_e164
             await engine.dispose()
-            return result
+            return value
 
-        saved_email, saved_phone = asyncio.run(stored())
-        assert saved_email == email
-        assert saved_phone is None
+        assert asyncio.run(stored()) == email
     finally:
         async def wipe() -> None:
             engine = create_async_engine(get_settings().database_url)

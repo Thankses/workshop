@@ -6,8 +6,10 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.admin_url import admin_href
 from app.auth.accounts import require_role
 from app.auth.deps import CurrentUser, require_user
+from app.catalog.workshop import workshop_payload
 from app.db import get_db
 from app.hosting.store import (
     create_workshop,
@@ -21,7 +23,6 @@ from app.hosting.store import (
 )
 from app.http import fail
 from app.models import Host, Workshop
-from app.catalog.workshop import workshop_payload
 
 router = APIRouter()
 
@@ -298,7 +299,7 @@ async def preview_workshop(
     payload["preview"] = {
         "label": label,
         "edit_path": (
-            f"/admin/workshops/{workshop.id}/edit"
+            admin_href("workshops", workshop.id, "edit")
             if workshop.created_by == "admin"
             else f"/host/workshops/{workshop.id}/edit"
         ),

@@ -30,6 +30,10 @@ def rupee(paise: int) -> str:
 
 
 def early_is_open(ends_at: datetime, moment: datetime) -> bool:
+    if ends_at.tzinfo is None and moment.tzinfo is not None:
+        ends_at = ends_at.replace(tzinfo=moment.tzinfo)
+    elif moment.tzinfo is None and ends_at.tzinfo is not None:
+        moment = moment.replace(tzinfo=ends_at.tzinfo)
     return moment <= ends_at
 
 

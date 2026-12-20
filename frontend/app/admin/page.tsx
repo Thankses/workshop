@@ -1,5 +1,6 @@
 import { AdminScreen } from "../../components/workshop/admin-screen";
 import { WorkshopFrame } from "../../components/workshop/frame";
+import { adminPath } from "../../lib/admin-path";
 import { appleSignInEnabled, firebasePublicConfig } from "../../lib/public-config";
 
 export const dynamic = "force-dynamic";
@@ -12,7 +13,7 @@ export default function AdminPage() {
       signedIn
       config={firebasePublicConfig()}
       appleEnabled={appleSignInEnabled()}
-      nextPath="/admin"
+      nextPath={adminPath()}
     >
       <AdminScreen />
     </WorkshopFrame>

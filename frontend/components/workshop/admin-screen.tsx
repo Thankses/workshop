@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 
 import { AdminSignIn } from "../admin-sign-in";
 import { ApiError, api } from "../../lib/api";
+import { adminPath } from "../../lib/admin-path";
 import type { WorkshopRecord } from "../../lib/editor";
 
 export function AdminScreen() {
@@ -86,7 +87,7 @@ export function AdminScreen() {
               <h2>Admin id and password</h2>
             </div>
             <p className="fine">Use the admin id and password from the server settings.</p>
-            <AdminSignIn nextPath="/admin" variant="dialog" />
+            <AdminSignIn nextPath={adminPath()} variant="dialog" />
           </div>
         </main>
       </section>
@@ -149,7 +150,7 @@ export function AdminScreen() {
               <p className="fine">
                 {current.host_name} · {current.when_label}
               </p>
-              <a className="btn red" href={`/admin/workshops/${current.id}/edit`}>
+              <a className="btn red" href={adminPath(`workshops/${current.id}/edit`)}>
                 Edit session
               </a>
               {current.status !== "draft" ? (

@@ -1,12 +1,13 @@
 import hashlib
 import hmac
+import logging
 import uuid
 from datetime import timedelta
 
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy import func, select, text
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.accounts import now
@@ -17,6 +18,7 @@ from app.catalog.format import early_is_open
 from app.config import get_settings
 from app.db import get_db
 from app.http import fail
+from app.jobs.seat_reserved import queue_seat_reserved
 from app.models import (
     Order,
     Registration,
@@ -26,7 +28,6 @@ from app.models import (
     Workshop,
 )
 from app.net import client_ip
-from app.jobs.seat_reserved import queue_seat_reserved
 from app.payments.confirm import confirm_captured_payment
 from app.payments.razorpay import (
     RazorpayError,
@@ -37,6 +38,7 @@ from app.payments.razorpay import (
 )
 
 router = APIRouter()
+logger = logging.getLogger("thankses.checkout")
 
 
 async def current(request: Request, db: AsyncSession = Depends(get_db)) -> CurrentUser:
@@ -48,7 +50,7 @@ class RegistrationIn(BaseModel):
     plan: str = Field(default="standard", max_length=16)
     name: str = Field(default="", max_length=120)
     email: str = Field(default="", max_length=320)
-    phone: str = Field(default="", max_length=20)
+    phone: str = Field(default="", max_length=32)
     feature: bool = False
 
 
@@ -145,6 +147,34 @@ async def _release(db: AsyncSession, registration_id: uuid.UUID) -> None:
         hold.state = "expired"
 
 
+def _hold_live(hold: SeatHold | None) -> bool:
+    if hold is None or hold.state != "held":
+        return False
+    expires = hold.expires_at
+    moment = now()
+    if expires.tzinfo is None and moment.tzinfo is not None:
+        expires = expires.replace(tzinfo=moment.tzinfo)
+    elif moment.tzinfo is None and expires.tzinfo is not None:
+        moment = moment.replace(tzinfo=expires.tzinfo)
+    return expires > moment
+
+
+async def _next_receipt(db: AsyncSession) -> str:
+    value = await db.scalar(text("SELECT 'THX-RCT-' || nextval('receipt_code_seq')::text"))
+    if not isinstance(value, str) or not value:
+        fail(503, "not_ready", "Payment checkout could not be started")
+    return value
+
+
+async def _abandon(db: AsyncSession, registration_id: uuid.UUID) -> None:
+    try:
+        await _release(db, registration_id)
+        await db.commit()
+    except SQLAlchemyError:
+        await db.rollback()
+        logger.exception("seat hold could not be released")
+
+
 async def _attach_razorpay_order(
     db: AsyncSession,
     order_id: uuid.UUID,
@@ -183,6 +213,8 @@ async def start_registration(
         phone = normalize_phone(body.phone)
     except ValueError:
         fail(400, "validation_error", "Enter a valid phone")
+    if phone is None:
+        fail(400, "validation_error", "Enter a valid phone")
     plan = body.plan if body.plan in {"early", "standard"} else "standard"
     workshop = await db.scalar(
         select(Workshop)
@@ -205,7 +237,7 @@ async def start_registration(
     if existing is not None:
         hold = await db.scalar(select(SeatHold).where(SeatHold.registration_id == existing.id))
         order = await db.scalar(select(Order).where(Order.registration_id == existing.id))
-        live = hold is not None and hold.state == "held" and hold.expires_at > now()
+        live = _hold_live(hold)
         if live and order is not None:
             existing.attendee_name = name
             existing.email = email
@@ -230,79 +262,93 @@ async def start_registration(
     if reuse is None:
         if await _held(db, workshop.id) >= workshop.seats:
             fail(409, "sold_out", "This workshop is full")
-        registration = Registration(
-            user_id=user.id,
-            workshop_id=workshop.id,
-            plan=plan,
-            amount_paise=amount,
-            status="pending",
-            attendee_name=name,
-            email=email,
-            phone_e164=phone,
-        )
         try:
+            registration = Registration(
+                user_id=user.id,
+                workshop_id=workshop.id,
+                plan=plan,
+                amount_paise=amount,
+                status="pending",
+                attendee_name=name,
+                email=email,
+                phone_e164=phone,
+            )
             db.add(registration)
             await db.flush()
+            db.add(
+                SeatHold(
+                    registration_id=registration.id,
+                    workshop_id=workshop.id,
+                    expires_at=now() + timedelta(minutes=settings.seat_hold_minutes),
+                    state="held",
+                )
+            )
+            order = Order(
+                purpose="registration",
+                registration_id=registration.id,
+                amount_paise=amount,
+                status="created",
+                receipt=await _next_receipt(db),
+            )
+            db.add(order)
+            if workshop.terms_version_id is not None:
+                db.add(
+                    TermsAcceptance(
+                        registration_id=registration.id,
+                        version_id=workshop.terms_version_id,
+                        ip=ip,
+                    )
+                )
+            await _sync_consent(db, registration, plan, body.feature, ip)
+            await db.flush()
+            await db.commit()
+            reuse = registration
         except IntegrityError:
             await db.rollback()
             existing = await _open_registration(db, user.id, workshop.id)
             if existing is not None and existing.status == "paid":
-                order = await db.scalar(select(Order).where(Order.registration_id == existing.id))
-                if order is None:
-                    fail(409, "conflict", "This registration is already confirmed")
-                return _checkout(existing, order, settings.razorpay_key_id)
-            fail(409, "conflict", "A checkout is already in progress")
-        db.add(
-            SeatHold(
-                registration_id=registration.id,
-                workshop_id=workshop.id,
-                expires_at=now() + timedelta(minutes=settings.seat_hold_minutes),
-                state="held",
-            )
-        )
-        order = Order(
-            purpose="registration",
-            registration_id=registration.id,
-            amount_paise=amount,
-            status="created",
-        )
-        db.add(order)
-        if workshop.terms_version_id is not None:
-            db.add(
-                TermsAcceptance(
-                    registration_id=registration.id,
-                    version_id=workshop.terms_version_id,
-                    ip=ip,
+                paid_order = await db.scalar(
+                    select(Order).where(Order.registration_id == existing.id)
                 )
-            )
-        await _sync_consent(db, registration, plan, body.feature, ip)
-        await db.flush()
-        await db.refresh(order)
-        await db.commit()
-        reuse = registration
+                if paid_order is None:
+                    fail(409, "conflict", "This registration is already confirmed")
+                return _checkout(existing, paid_order, settings.razorpay_key_id)
+            if existing is not None:
+                fail(409, "conflict", "A checkout is already in progress")
+            logger.exception("registration did not pass database checks")
+            fail(503, "not_ready", "Payment checkout could not be started")
+        except SQLAlchemyError:
+            await db.rollback()
+            logger.exception("registration could not be saved")
+            fail(503, "not_ready", "Payment checkout could not be started")
     else:
         order = await db.scalar(select(Order).where(Order.registration_id == reuse.id))
         if order is None:
             fail(409, "conflict", "This registration is already confirmed")
 
+    if not order.receipt:
+        await _abandon(db, reuse.id)
+        fail(503, "not_ready", "Payment checkout could not be started")
     try:
         razorpay_order_id = await create_order(settings, order.receipt, amount, str(reuse.id))
     except RazorpayTimeout:
-        await _release(db, reuse.id)
-        await db.commit()
+        await _abandon(db, reuse.id)
         fail(503, "not_ready", "Payment checkout could not be reached")
     except RazorpayError:
-        await _release(db, reuse.id)
-        await db.commit()
+        await _abandon(db, reuse.id)
         fail(503, "not_ready", "Payment checkout could not be reached")
 
-    saved = await _attach_razorpay_order(db, order.id, razorpay_order_id, amount)
-    if saved is None or not saved.razorpay_order_id:
-        await _release(db, reuse.id)
+    try:
+        saved = await _attach_razorpay_order(db, order.id, razorpay_order_id, amount)
+        if saved is None or not saved.razorpay_order_id:
+            await _abandon(db, reuse.id)
+            fail(503, "not_ready", "Payment checkout could not be started")
         await db.commit()
+    except SQLAlchemyError:
+        await db.rollback()
+        logger.exception("razorpay order could not be saved")
+        await _abandon(db, reuse.id)
         fail(503, "not_ready", "Payment checkout could not be started")
-    await db.commit()
-    await db.refresh(reuse)
     return _checkout(reuse, saved, settings.razorpay_key_id)
 
 

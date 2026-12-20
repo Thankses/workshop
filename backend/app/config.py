@@ -78,6 +78,7 @@ class Settings(BaseSettings):
     admin_username: str = ""
     admin_password: str = ""
     admin_name: str = "Admin"
+    admin_route_secret: str = ""
 
     @field_validator("database_url")
     @classmethod

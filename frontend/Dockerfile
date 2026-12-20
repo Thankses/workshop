@@ -5,7 +5,9 @@ COPY package.json package-lock.json ./
 RUN npm ci
 COPY . .
 ARG API_UPSTREAM=http://api:8000
+ARG ADMIN_ROUTE_SECRET=
 ENV API_UPSTREAM=$API_UPSTREAM
+ENV ADMIN_ROUTE_SECRET=$ADMIN_ROUTE_SECRET
 RUN npm run build
 
 FROM node:24-alpine

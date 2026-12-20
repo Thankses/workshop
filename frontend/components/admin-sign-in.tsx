@@ -3,6 +3,7 @@
 import { useState, type FormEvent } from "react";
 
 import { ApiError, api } from "../lib/api";
+import { adminPath, isAdminHref } from "../lib/admin-path";
 
 export function AdminSignIn({
   nextPath,
@@ -25,7 +26,7 @@ export function AdminSignIn({
         method: "POST",
         body: JSON.stringify({ username, password }),
       });
-      const dest = nextPath.startsWith("/admin") ? nextPath : "/admin";
+      const dest = isAdminHref(nextPath) ? nextPath : adminPath();
       window.location.assign(dest);
     } catch (error) {
       setMessage(error instanceof ApiError ? error.message : "Admin sign-in did not finish. Try again.");

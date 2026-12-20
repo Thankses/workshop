@@ -70,7 +70,7 @@ def install_error_handlers(app: FastAPI) -> None:
         import logging
 
         request_id = getattr(request.state, "request_id", "")
-        logging.getLogger(logger_name).error(
+        logging.getLogger(logger_name).exception(
             "unhandled error",
             extra={"request_id": request_id, "error_type": type(exc).__name__},
         )

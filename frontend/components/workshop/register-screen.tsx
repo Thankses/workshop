@@ -117,6 +117,10 @@ export function RegisterScreen({
     const email = (document.getElementById("mail") as HTMLInputElement | null)?.value ?? "";
     const phone = (document.getElementById("phone") as HTMLInputElement | null)?.value ?? "";
     const feature = (document.getElementById("feature") as HTMLInputElement | null)?.checked ?? false;
+    if (!phone.trim()) {
+      setToast("Enter a valid phone");
+      return;
+    }
     setBusy(true);
     try {
       const order = await api<CheckoutOrder>("/registrations", {
@@ -329,6 +333,7 @@ export function RegisterScreen({
                   <input
                     id="phone"
                     type="tel"
+                    required
                     autoComplete="off"
                     placeholder="+91 98765 43210"
                     defaultValue={workshop.viewer?.phone ?? ""}

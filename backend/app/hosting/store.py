@@ -5,8 +5,10 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.admin_url import admin_href
 from app.auth.accounts import now
 from app.auth.values import normalize_email, normalize_phone
+from app.catalog.format import clock_label, weekday_label
 from app.config import get_settings
 from app.hosting.fields import (
     EMAIL_INVALID,
@@ -44,7 +46,6 @@ from app.models import (
     WorkshopContent,
     WorkshopPoint,
 )
-from app.catalog.format import clock_label, weekday_label
 
 TIMEZONE = "Asia/Kolkata"
 
@@ -300,7 +301,7 @@ def editor_payload(
         ),
         "public_path": f"/w/{workshop.slug}",
         "edit_path": (
-            f"/admin/workshops/{workshop.id}/edit"
+            admin_href("workshops", workshop.id, "edit")
             if workshop.created_by == "admin"
             else f"/host/workshops/{workshop.id}/edit"
         ),
@@ -611,7 +612,7 @@ def summary_row(workshop: Workshop, host: Host) -> dict[str, object]:
         ),
         "public_path": f"/w/{workshop.slug}",
         "edit_path": (
-            f"/admin/workshops/{workshop.id}/edit"
+            admin_href("workshops", workshop.id, "edit")
             if workshop.created_by == "admin"
             else f"/host/workshops/{workshop.id}/edit"
         ),

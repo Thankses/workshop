@@ -15,7 +15,7 @@ def normalize_email(value: str) -> str:
 def normalize_phone(value: str | None) -> str | None:
     if value is None:
         return None
-    raw = value.strip().replace(" ", "").replace("-", "")
+    raw = value.strip().replace(" ", "").replace("\u00a0", "").replace("-", "")
     if raw == "":
         return None
     if _INDIA_LOCAL.fullmatch(raw):

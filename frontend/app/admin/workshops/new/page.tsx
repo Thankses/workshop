@@ -1,5 +1,6 @@
 import { EditCurrentSession } from "../../../../components/workshop/edit-current";
 import { WorkshopFrame } from "../../../../components/workshop/frame";
+import { adminPath } from "../../../../lib/admin-path";
 import { appleSignInEnabled, firebasePublicConfig } from "../../../../lib/public-config";
 
 export const dynamic = "force-dynamic";
@@ -12,7 +13,7 @@ export default function NewAdminWorkshopPage() {
       signedIn
       config={firebasePublicConfig()}
       appleEnabled={appleSignInEnabled()}
-      nextPath="/admin"
+      nextPath={adminPath()}
     >
       <EditCurrentSession />
     </WorkshopFrame>

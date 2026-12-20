@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 
 import { ApiError, api, clearCsrf, type Profile } from "../../lib/api";
 import type { FirebaseConfig } from "../../lib/firebase";
+import { adminPath } from "../../lib/admin-path";
 import { SignInDialog } from "./sign-in-dialog";
 import {
   draftFrom,
@@ -130,7 +131,7 @@ export function Wizard({
         setAccountEmail(me.email);
         setIsAdmin(me.roles.includes("admin"));
         if (admin && !me.roles.includes("admin")) {
-          router.replace("/admin");
+          router.replace(adminPath());
           return;
         }
         if (!admin) {
@@ -178,7 +179,7 @@ export function Wizard({
             setLocked(true);
             return;
           }
-          router.replace("/admin");
+          router.replace(adminPath());
           return;
         }
         setToast(error instanceof Error ? error.message : "Something went wrong");
@@ -419,7 +420,7 @@ export function Wizard({
           Thankses
         </a>
         {isAdmin ? (
-          <a className="quiet" href="/admin">
+          <a className="quiet" href={adminPath()}>
             Current session →
           </a>
         ) : null}
@@ -777,7 +778,7 @@ export function Wizard({
             <a className="btn dark" href={published.public_path}>
               View workshop page
             </a>
-            <a className="text" href={admin ? "/admin" : "/host"}>
+            <a className="text" href={admin ? adminPath() : "/host"}>
               {admin ? "Back to admin" : "Done"}
             </a>
           </div>
